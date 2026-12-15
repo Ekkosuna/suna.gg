@@ -1,6 +1,6 @@
 import { currentUser, json, sameSecret } from '../_shared.js';
 
-// Masterclass « Les clés pour monter en elo » : audit OP.GG gratuit, 5 places par semaine.
+// Audit OP.GG gratuit · « Les clés pour monter en elo », 5 places par semaine.
 // GET  /api/audit                → places restantes cette semaine (+ si l'utilisateur connecté a déjà une demande)
 // POST /api/audit                → envoie une demande (connexion Discord obligatoire)
 // GET  /api/audit?key=LEADS_KEY  → export CSV des demandes (même clé que /api/leads)
