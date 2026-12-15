@@ -86,4 +86,11 @@ export function sameSecret(a, b) {
 export const json = (data, status = 200, headers = {}) =>
   new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store', ...headers } });
 
-export const safeReturn = (r) => (typeof r === 'string' && r.startsWith('#/') && r.length < 200 ? r : '#/');
+// Page où revenir après la connexion : "/matchups?champ=akali" (ou ancien format "#/...")
+export const safeReturn = (r) => {
+  if (typeof r !== 'string' || r.length > 200) return '/';
+  if (r.startsWith('#/')) return r.slice(1);
+  if (r.startsWith('/') && !r.startsWith('//') && !r.startsWith('/\\')) return r;
+  return '/';
+};
+export const withParam = (path, kv) => path + (path.includes('?') ? '&' : '?') + kv;

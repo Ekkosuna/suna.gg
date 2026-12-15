@@ -1,4 +1,4 @@
-import { sign, unsign, getCookie, cookie, OSTATE, SESSION, SESSION_DAYS, saveLead } from '../../_shared.js';
+import { sign, unsign, getCookie, cookie, OSTATE, SESSION, SESSION_DAYS, saveLead, withParam } from '../../_shared.js';
 
 export async function onRequestGet({ request, env, waitUntil }) {
   const url = new URL(request.url);
@@ -43,7 +43,7 @@ export async function onRequestGet({ request, env, waitUntil }) {
     locale: u.locale || '',
   }));
 
-  const headers = new Headers({ Location: '/?login=ok' + st.r });
+  const headers = new Headers({ Location: withParam(st.r || '/', 'login=ok') });
   headers.append('Set-Cookie', cookie(SESSION, session, SESSION_DAYS * 86400));
   headers.append('Set-Cookie', cookie(OSTATE, '', 0));
   return new Response(null, { status: 302, headers });
