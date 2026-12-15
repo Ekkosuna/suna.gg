@@ -9,8 +9,15 @@ const COLS = [
 ];
 const cell = (v) => {
   let s = v == null ? '' : String(v);
-  if (/^[=+\-@]/.test(s)) s = "'" + s; // évite l'injection de formules dans le tableur
+  if (/^[=+\-@]/.test(s)) s = ' ' + s; // évite l'injection de formules dans le tableur
   return /[",\n;]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+};
+
+// "15/12/2026 à 03:07" (heure de Paris), gardé en texte par le tableur
+const parisDate = (iso) => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(iso)).map(x => [x.type, x.value]));
+  return `${p.day}/${p.month}/${p.year} à ${p.hour}:${p.minute}`;
 };
 
 export async function onRequestGet({ request, env }) {
@@ -26,7 +33,8 @@ export async function onRequestGet({ request, env }) {
     lines.push(COLS.map(([k]) => {
       let v = r[k];
       if (k === 'verified' || k === 'newsletter') v = v ? 'oui' : 'non';
-      if ((k === 'first_login' || k === 'last_login') && v) v = v.slice(0, 16).replace('T', ' ');
+      if ((k === 'first_login' || k === 'last_login') && v) v = parisDate(v);
+      if (k === 'discord_id' && v) v = 'ID ' + v; // texte, sinon le tableur arrondit les 18-19 chiffres
       return cell(v);
     }).join(','));
   }
