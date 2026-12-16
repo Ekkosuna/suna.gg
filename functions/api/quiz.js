@@ -112,13 +112,10 @@ export async function onRequestGet({ request, env }) {
   const base = { day: today, n: PER_DAY, size: BANK.length };
   if (!u) return json({ ...base, login: true });
   if (!DB) return json({ error: 'db' }, 503);
-  let row = await DB.prepare('SELECT * FROM quiz_plays WHERE day = ?1 AND user_id = ?2').bind(today, u.id).first();
-  if (!row) {
-    await DB.prepare('INSERT OR IGNORE INTO quiz_plays (day, user_id, name, avatar, started) VALUES (?1, ?2, ?3, ?4, ?5)')
-      .bind(today, u.id, u.name || 'Joueur', u.avatar || null, Date.now()).run();
-    row = await DB.prepare('SELECT * FROM quiz_plays WHERE day = ?1 AND user_id = ?2').bind(today, u.id).first();
-  }
-  return json({ ...base, qs: ids.map(id => publicQ(today, id)), ...stateOf(today, ids, row) });
+  const row = await DB.prepare('SELECT * FROM quiz_plays WHERE day = ?1 AND user_id = ?2').bind(today, u.id).first();
+  // Pas encore lancé : on n'envoie pas les questions, le chrono démarre au clic sur « Lancer le quiz »
+  if (!row) return json({ ...base, start: true });
+  return json({ ...base, qs: ids.map(id => publicQ(today, id)), ...stateOf(today, ids, row), started: row.started, now: Date.now() });
 }
 
 export async function onRequestPost({ request, env }) {
@@ -128,6 +125,13 @@ export async function onRequestPost({ request, env }) {
   if (!DB) return json({ error: 'db' }, 503);
   let body; try { body = await request.json(); } catch { return json({ error: 'bad' }, 400); }
   const today = parisDay(), ids = dailyIds(today);
+  if (body.start) {
+    // Lancement du quiz : le chrono démarre maintenant (une seule fois par jour)
+    await DB.prepare('INSERT OR IGNORE INTO quiz_plays (day, user_id, name, avatar, started) VALUES (?1, ?2, ?3, ?4, ?5)')
+      .bind(today, u.id, u.name || 'Joueur', u.avatar || null, Date.now()).run();
+    const row = await DB.prepare('SELECT * FROM quiz_plays WHERE day = ?1 AND user_id = ?2').bind(today, u.id).first();
+    return json({ day: today, n: PER_DAY, size: BANK.length, qs: ids.map(id => publicQ(today, id)), ...stateOf(today, ids, row), started: row.started, now: Date.now() });
+  }
   // Le client envoie le jour affiché : si minuit est passé entre-temps, on le signale
   if (body.day && body.day !== today) return json({ error: 'newday' }, 409);
   const i = Number(body.i), k = Number(body.k);
