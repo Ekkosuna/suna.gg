@@ -1498,7 +1498,7 @@ const shuffle=a=>{a=[...a];for(let i=a.length-1;i>0;i--){const j=Math.floor(Math
 let quiz=null,qzTab='daily';
 const QL=()=>EN()?'en':'fr';
 const qzText=(o)=>o?o[QL()]:'';
-const fmtTime=ms=>{if(ms==null)return '–';const s=Math.round(ms/1000),m=Math.floor(s/60);return m?`${m} min ${String(s%60).padStart(2,'0')} s`:`${s} s`};
+const fmtTime=ms=>{if(ms==null)return '–';const s=Math.round(ms/1000),m=Math.floor(s/60),h=Math.floor(m/60);if(h)return `${h} h ${String(m%60).padStart(2,'0')} min`;return m?`${m} min ${String(s%60).padStart(2,'0')} s`:`${s} s`};
 const qzApi=(q,opt)=>fetch('/api/quiz'+q,{credentials:'same-origin',...opt}).then(r=>r.json().then(j=>({st:r.status,j})));
 function untilMidnight(){const p=new Date(new Date().toLocaleString('en-US',{timeZone:'Europe/Paris'})),n=new Date(p);n.setHours(24,0,0,0);const m=Math.max(0,Math.round((n-p)/60000));return `${Math.floor(m/60)} h ${String(m%60).padStart(2,'0')}`}
 function quizPage(){main.innerHTML=intro('QUIZ · EKKO','Tu connais vraiment<br><em>Ekko ?</em>','Chaque jour, 10 nouvelles questions : lore, Arcane, kit, matchups et build. Connecte-toi avec Discord pour entrer dans le classement du jour.')+`<section class="block quiz-wrap"><div class="qz-tabs" role="tablist"><button type="button" data-qztab="daily">Quiz du jour</button><button type="button" data-qztab="board">Classement</button><button type="button" data-qztab="practice">Entraînement</button></div><div class="quiz" id="quiz"></div></section>${cta()}`;qzGo(qzTab)}
