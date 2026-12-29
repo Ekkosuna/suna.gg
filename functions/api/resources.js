@@ -11,10 +11,10 @@ export async function onRequestGet({ request, env }) {
   const id = new URL(request.url).searchParams.get('id');
   if (id) {
     const r = await env.DB.prepare('SELECT * FROM resources WHERE id = ?1 AND discord_id = ?2').bind(id, u.id).first();
-    if (!r || !env.FILES) return new Response('Introuvable', { status: 404 });
-    const obj = await env.FILES.get(r.r2_key);
-    if (!obj) return new Response('Introuvable', { status: 404 });
-    return new Response(obj.body, { headers: {
+    if (!r) return new Response('Introuvable', { status: 404 });
+    const f = await env.DB.prepare('SELECT data FROM resource_files WHERE resource_id = ?1').bind(r.id).first();
+    if (!f || !f.data) return new Response('Introuvable', { status: 404 });
+    return new Response(new Uint8Array(f.data), { headers: {
       'content-type': 'application/pdf', 'cache-control': 'private, no-store',
       'content-disposition': `inline; filename="${(r.filename || 'audit.pdf').replace(/[^\w .-]/g, '')}"`,
     } });

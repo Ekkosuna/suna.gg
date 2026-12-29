@@ -38,7 +38,6 @@ async function load(){
  const j=await r.json().catch(()=>({}));
  if(!j.ok){out.innerHTML='<p class="err">Erreur de chargement.</p>';return}
  let h='';
- if(!j.storage)h+='<div class="notice">Le stockage R2 (binding <b>FILES</b>) n’est pas encore relié au site : le dépôt ne marchera pas.</div>';
  if(!j.bot)h+='<div class="notice">Le bot n’est pas configuré (<b>DISCORD_BOT_TOKEN</b>) : le PDF sera déposé mais aucun MP ne partira.</div>';
  h+='<table><thead><tr><th>Reçu le</th><th>Joueur</th><th>OP.GG</th><th>Rang · rôle</th><th>PDF</th></tr></thead><tbody>';
  for(const a of j.audits){
@@ -51,6 +50,6 @@ out.addEventListener('click',async e=>{const b=e.target.closest('[data-up]');if(
  const fd=new FormData();fd.append('audit_id',id);fd.append('file',inp.files[0]);fd.append('notify',out.querySelector(`[data-n="${id}"]`).checked?'1':'0');
  b.disabled=true;st.textContent='Envoi…';
  const r=await fetch('/api/admin/audits',{method:'POST',headers:{'x-admin-key':KEY},body:fd});const j=await r.json().catch(()=>({}));
- if(j.ok){st.innerHTML='<span class="ok">Déposé ✓</span> '+(DM[j.dm]||'');setTimeout(load,1500)}else{st.innerHTML=`<span class="err">Échec (${esc(j.error||r.status)})</span>`;b.disabled=false}});
+ if(j.ok){st.innerHTML='<span class="ok">Déposé ✓</span> '+(DM[j.dm]||'');setTimeout(load,1500)}else{st.innerHTML=`<span class="err">${j.error==='size'?'PDF trop lourd (1,9 Mo max) : compresse les captures':j.error==='pdf'?'Ce fichier n’est pas un PDF':'Échec ('+esc(j.error||r.status)+')'}</span>`;b.disabled=false}});
 load();
 </script></body></html>

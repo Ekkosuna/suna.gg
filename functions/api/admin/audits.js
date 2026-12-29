@@ -4,7 +4,7 @@ import { resReady, botDM } from '../../_resources.js';
 // Page admin /admin-audits (clé LEADS_KEY dans l'en-tête x-admin-key).
 // GET  /api/admin/audits                      → demandes d'audit + PDF déjà déposés
 // POST /api/admin/audits (multipart: audit_id, file[, notify]) → dépose le PDF dans le compte du joueur et lui envoie un MP via le bot
-const MAX = 15 * 1024 * 1024;
+const MAX = 1900 * 1024; // limite D1 : 2 Mo par valeur
 
 const ok = (request, env) => sameSecret(request.headers.get('x-admin-key') || '', env.LEADS_KEY || '');
 
@@ -16,12 +16,12 @@ export async function onRequestGet({ request, env }) {
   try { audits = (await env.DB.prepare('SELECT id, week, discord_id, username, opgg, rank, role, created_at FROM audits ORDER BY id DESC LIMIT 200').all()).results || []; } catch {}
   const files = (await env.DB.prepare("SELECT id, audit_id, filename, created_at, dm FROM resources WHERE kind = 'audit'").all()).results || [];
   const byAudit = Object.fromEntries(files.map(f => [f.audit_id, f]));
-  return json({ ok: true, storage: !!env.FILES, bot: !!env.DISCORD_BOT_TOKEN, audits: audits.map(a => ({ ...a, file: byAudit[a.id] || null })) });
+  return json({ ok: true, storage: true, bot: !!env.DISCORD_BOT_TOKEN, audits: audits.map(a => ({ ...a, file: byAudit[a.id] || null })) });
 }
 
-export async function onRequestPost({ request, env, waitUntil }) {
+export async function onRequestPost({ request, env }) {
   if (!ok(request, env)) return json({ ok: false, error: 'key' }, 403);
-  if (!env.DB || !env.FILES) return json({ ok: false, error: 'storage' }, 503);
+  if (!env.DB) return json({ ok: false, error: 'storage' }, 503);
   const form = await request.formData().catch(() => null);
   const file = form && form.get('file');
   const auditId = form && parseInt(form.get('audit_id'), 10);
@@ -34,18 +34,19 @@ export async function onRequestPost({ request, env, waitUntil }) {
   if (!a) return json({ ok: false, error: 'audit' }, 404);
   await resReady(env);
 
-  const key = `audits/${a.discord_id}/${a.id}-${Date.now()}.pdf`;
-  await env.FILES.put(key, buf, { httpMetadata: { contentType: 'application/pdf' } });
   const now = new Date().toISOString();
   const filename = (file.name || 'Audit OPGG.pdf').slice(0, 120);
-  const prev = await env.DB.prepare("SELECT id, r2_key FROM resources WHERE kind = 'audit' AND audit_id = ?1").bind(a.id).first();
+  const prev = await env.DB.prepare("SELECT id FROM resources WHERE kind = 'audit' AND audit_id = ?1").bind(a.id).first();
+  let resId;
   if (prev) {
-    await env.DB.prepare('UPDATE resources SET r2_key = ?2, filename = ?3, size = ?4, created_at = ?5 WHERE id = ?1').bind(prev.id, key, filename, buf.byteLength, now).run();
-    waitUntil(env.FILES.delete(prev.r2_key).catch(() => {}));
+    resId = prev.id;
+    await env.DB.prepare('UPDATE resources SET filename = ?2, size = ?3, created_at = ?4 WHERE id = ?1').bind(resId, filename, buf.byteLength, now).run();
   } else {
-    await env.DB.prepare("INSERT INTO resources (discord_id, audit_id, kind, title, r2_key, filename, size, created_at) VALUES (?1, ?2, 'audit', ?3, ?4, ?5, ?6, ?7)")
-      .bind(a.discord_id, a.id, 'Ton audit OP.GG', key, filename, buf.byteLength, now).run();
+    const ins = await env.DB.prepare("INSERT INTO resources (discord_id, audit_id, kind, title, r2_key, filename, size, created_at) VALUES (?1, ?2, 'audit', ?3, '', ?4, ?5, ?6)")
+      .bind(a.discord_id, a.id, 'Ton audit OP.GG', filename, buf.byteLength, now).run();
+    resId = ins.meta.last_row_id;
   }
+  await env.DB.prepare('INSERT OR REPLACE INTO resource_files (resource_id, data) VALUES (?1, ?2)').bind(resId, buf).run();
 
   let dm = 'skip';
   if (form.get('notify') !== '0') {
