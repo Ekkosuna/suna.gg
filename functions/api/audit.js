@@ -5,6 +5,8 @@ import { currentUser, json, sameSecret } from '../_shared.js';
 // POST /api/audit                → envoie une demande (connexion Discord obligatoire)
 // GET  /api/audit?key=LEADS_KEY  → export CSV des demandes (même clé que /api/leads)
 // Notification facultative : variable AUDIT_WEBHOOK = URL d'un webhook Discord.
+// Membre du Discord obligatoire : variables DISCORD_BOT_TOKEN (bot présent sur le serveur)
+// et DISCORD_GUILD_ID (ID du serveur). Sans ces deux variables, la vérification est désactivée.
 
 const LIMIT = 5;
 const COOLDOWN_DAYS = 30; // une demande par personne tous les 30 jours
@@ -22,6 +24,19 @@ function parisWeek(now = new Date()) {
   const dow = { Mon: 0, Tue: 1, Wed: 2, Thu: 3, Fri: 4, Sat: 5, Sun: 6 }[p.weekday] ?? 0;
   const d = new Date(Date.UTC(+p.year, +p.month - 1, +p.day - dow));
   return d.toISOString().slice(0, 10);
+}
+
+// true = membre, false = pas membre, null = vérification désactivée ou Discord injoignable (on laisse passer).
+async function isMember(env, userId) {
+  if (!env.DISCORD_BOT_TOKEN || !env.DISCORD_GUILD_ID) return null;
+  try {
+    const r = await fetch(`https://discord.com/api/v10/guilds/${env.DISCORD_GUILD_ID}/members/${userId}`,
+      { headers: { Authorization: `Bot ${env.DISCORD_BOT_TOKEN}` } });
+    if (r.ok) return true;
+    if (r.status === 404) return false;
+    console.log('guild check', r.status);
+  } catch (e) { console.log('guild check error', e && e.message); }
+  return null;
 }
 
 async function ready(env) {
@@ -56,13 +71,14 @@ export async function onRequestGet({ request, env }) {
 
   const week = parisWeek();
   const used = await usedThisWeek(env, week);
-  let mine = false;
+  let mine = false, member = null;
   const u = await currentUser(request, env);
   if (u) {
     const since = new Date(Date.now() - COOLDOWN_DAYS * 864e5).toISOString();
     mine = !!(await env.DB.prepare('SELECT id FROM audits WHERE discord_id = ?1 AND created_at > ?2 LIMIT 1').bind(u.id, since).first());
+    member = await isMember(env, u.id);
   }
-  return json({ ok: true, limit: LIMIT, left: Math.max(0, LIMIT - used), mine, week });
+  return json({ ok: true, limit: LIMIT, left: Math.max(0, LIMIT - used), mine, member, week });
 }
 
 export async function onRequestPost({ request, env, waitUntil }) {
@@ -76,6 +92,7 @@ export async function onRequestPost({ request, env, waitUntil }) {
     role: clean(b.role, 30), champs: clean(b.champs, 150), issue: clean(b.issue, 800),
   };
   if (!d.opgg || !d.rank || !d.goal) return json({ ok: false, error: 'fields' }, 400);
+  if ((await isMember(env, u.id)) === false) return json({ ok: false, error: 'discord' }, 403);
 
   await ready(env);
   const since = new Date(Date.now() - COOLDOWN_DAYS * 864e5).toISOString();
