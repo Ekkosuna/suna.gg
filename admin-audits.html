@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">
+<title>Audits OP.GG · admin</title>
+<style>
+body{margin:0;font:15px/1.45 system-ui,sans-serif;background:#120c1c;color:#eee6ff}
+.wrap{max-width:1100px;margin:0 auto;padding:28px 18px}
+h1{font-size:22px;margin:0 0 4px}h1 em{color:#d7ff64;font-style:normal}
+.fine{color:#a99bc4;font-size:13px}
+.key{display:flex;gap:8px;margin:16px 0}
+input[type=password]{flex:1;max-width:360px;padding:9px 11px;border-radius:8px;border:1px solid #4a3470;background:#1c1230;color:#fff}
+button,.btn{padding:8px 14px;border-radius:8px;border:0;background:#9c66ff;color:#fff;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+table{width:100%;border-collapse:collapse;margin-top:14px}
+th,td{text-align:left;padding:9px 8px;border-bottom:1px solid #2c2044;vertical-align:top}
+th{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:#a99bc4}
+.ok{color:#d7ff64}.warn{color:#ffb35c}.err{color:#ff6b6b}
+.up{display:flex;flex-direction:column;gap:6px}
+.up label{font-size:13px;color:#a99bc4}
+.notice{background:#2a1a44;border:1px solid #4a3470;padding:10px 12px;border-radius:8px;margin-top:12px}
+a{color:#c9a5ff}
+</style></head><body><div class="wrap">
+<h1>Audits OP.GG · <em>dépôt des PDF</em></h1>
+<p class="fine">Dépose le PDF relu : il apparaît dans « Mes ressources » du compte du joueur, et le bot lui envoie un message privé sur Discord.</p>
+<form class="key" id="kf"><input type="password" id="k" placeholder="Clé admin (LEADS_KEY)" autocomplete="current-password"><button>Ouvrir</button></form>
+<div id="out"></div>
+</div>
+<script>
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let KEY='';try{KEY=sessionStorage.getItem('sg_admin')||''}catch{}
+const out=document.getElementById('out');
+const DM={ok:'<span class="ok">MP envoyé ✓</span>',closed:'<span class="warn">MP fermés : préviens-le à la main</span>',off:'<span class="warn">Bot non configuré</span>',err:'<span class="err">MP échoué</span>',skip:'<span class="fine">Pas de MP</span>'};
+const date=iso=>iso?new Date(iso).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'';
+async function load(){
+ if(!KEY){out.innerHTML='';return}
+ out.innerHTML='<p class="fine">Chargement…</p>';
+ const r=await fetch('/api/admin/audits',{headers:{'x-admin-key':KEY},cache:'no-store'});
+ if(r.status===403){out.innerHTML='<p class="err">Clé incorrecte.</p>';try{sessionStorage.removeItem('sg_admin')}catch{};KEY='';return}
+ const j=await r.json().catch(()=>({}));
+ if(!j.ok){out.innerHTML='<p class="err">Erreur de chargement.</p>';return}
+ let h='';
+ if(!j.storage)h+='<div class="notice">Le stockage R2 (binding <b>FILES</b>) n’est pas encore relié au site : le dépôt ne marchera pas.</div>';
+ if(!j.bot)h+='<div class="notice">Le bot n’est pas configuré (<b>DISCORD_BOT_TOKEN</b>) : le PDF sera déposé mais aucun MP ne partira.</div>';
+ h+='<table><thead><tr><th>Reçu le</th><th>Joueur</th><th>OP.GG</th><th>Rang · rôle</th><th>PDF</th></tr></thead><tbody>';
+ for(const a of j.audits){
+  const f=a.file;
+  h+=`<tr><td>${esc(date(a.created_at))}</td><td><b>${esc(a.username)}</b><br><span class="fine">ID ${esc(a.discord_id)}</span></td><td>${esc(a.opgg)}</td><td>${esc(a.rank)}${a.role?' · '+esc(a.role):''}</td><td><div class="up">${f?`<span class="ok">Déposé le ${esc(date(f.created_at))}</span>${f.dm?DM[f.dm]||'':''}`:''}<input type="file" accept="application/pdf" data-id="${a.id}"><label><input type="checkbox" data-n="${a.id}" checked> Envoyer le MP</label><button data-up="${a.id}">${f?'Remplacer':'Déposer'}</button><span data-st="${a.id}"></span></div></td></tr>`}
+ h+='</tbody></table>';out.innerHTML=h}
+document.getElementById('kf').addEventListener('submit',e=>{e.preventDefault();KEY=document.getElementById('k').value.trim();try{sessionStorage.setItem('sg_admin',KEY)}catch{};load()});
+out.addEventListener('click',async e=>{const b=e.target.closest('[data-up]');if(!b)return;const id=b.dataset.up,inp=out.querySelector(`[data-id="${id}"]`),st=out.querySelector(`[data-st="${id}"]`);
+ if(!inp.files[0]){st.innerHTML='<span class="err">Choisis un PDF.</span>';return}
+ const fd=new FormData();fd.append('audit_id',id);fd.append('file',inp.files[0]);fd.append('notify',out.querySelector(`[data-n="${id}"]`).checked?'1':'0');
+ b.disabled=true;st.textContent='Envoi…';
+ const r=await fetch('/api/admin/audits',{method:'POST',headers:{'x-admin-key':KEY},body:fd});const j=await r.json().catch(()=>({}));
+ if(j.ok){st.innerHTML='<span class="ok">Déposé ✓</span> '+(DM[j.dm]||'');setTimeout(load,1500)}else{st.innerHTML=`<span class="err">Échec (${esc(j.error||r.status)})</span>`;b.disabled=false}});
+load();
+</script></body></html>
